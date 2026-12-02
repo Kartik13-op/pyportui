@@ -1,94 +1,72 @@
 # pyportui
 
-pyportui is a Python library for desktop applications with a pywebview window, HTML/CSS interface, and explicitly registered Python functions.
+**Build desktop interfaces with Python, HTML, and CSS.** pyportui opens a local HTML page in a pywebview window and lets that page call Python functions you explicitly register.
 
-## Requirements
+If you know basic Python and can write HTML/CSS, you can build a desktop app without writing a JavaScript backend or implementing a browser-to-Python socket bridge.
 
-- Python 3.9 or newer
-- pywebview's platform requirements: see its [installation guide](https://pywebview.flowrl.com/guide/installation.html)
-- Windows, macOS, or Linux with a supported webview runtime (platform combinations are not CI-tested yet)
+> pyportui is an early-stage project. The API and packaging guidance may change. See [known limitations](docs/limitations.md) before choosing it for a production application.
 
-## Install and run
+## Start here
 
 ```powershell
 python -m pip install -e .
 python examples/basic/main.py
 ```
 
-The example opens a 720×640 window. It demonstrates a Python function called from the HTML page.
+The example opens a 720×640 desktop window. Click the button to call a registered Python function and show its return value. Review the [installation guide](docs/installation.md) if your platform needs extra pywebview dependencies.
+
+## A tiny app
+
+Python:
 
 ```python
 from pathlib import Path
 from pyportui import App
 
-gui = App(Path(__file__).with_name("index.html"), title="Counter", size=(720, 640))
-gui.register("add", lambda x, y: x + y)
-gui.run()
+def add(x, y):
+    return x + y
+
+app = App(Path(__file__).with_name("index.html"), title="Adder", size=(480, 320))
+app.register("add", add)
+app.run()
 ```
+
+HTML:
 
 ```html
 <script src="../../pyportui/assets/pyportui.js"></script>
 <button py-click="add" py-data="[2,3]" py-output="#result">Add</button>
-<output id="result"></output>
+<output id="result">Ready</output>
 <p py-error role="alert"></p>
 ```
 
-## How calls flow
+For basic actions, HTML attributes call Python directly. Use `await pyport.call("add", 2, 3)` when you need custom JavaScript behavior.
 
-```mermaid
-flowchart LR
-    HTML[HTML py-click / pyport.call] --> Helper[pyportui/assets/pyportui.js]
-    Helper --> Bridge[pyportui/app.py bridge]
-    Bridge --> Functions[Registered Python functions]
-    App[Python App] --> Window[pywebview window]
-    Window --> HTML
-    Script[Python peer script] --> Client[WebSocketClient]
-    Client --> Socket[Local WebSocket server]
-    Socket --> Handler[App message handler]
-```
+## What it provides
 
-## Frontend bindings
+- A single native window that loads a local HTML file.
+- Window title and size settings.
+- Explicit registration of Python functions callable from the page.
+- Declarative `py-click`, `py-change`, `py-input`, and `py-submit` bindings.
+- JSON argument passing, return-value output targets, and inline error display.
+- An optional loopback WebSocket server and Python client for companion scripts.
+- Runnable examples: [calculator](examples/calculator/), [music player](examples/music_player/), [notes](examples/notes/), and [to-do](examples/todo/).
 
-`py-click`, `py-change`, `py-input`, and `py-submit` invoke registered Python functions. Form submission passes named fields as a dictionary. `py-data` supplies JSON arguments. `py-output="#result"` writes a return value as text. Add `py-html` only for trusted HTML returned by Python; escape user content. A `<p py-error role="alert"></p>` displays errors. For custom interactions, use `await pyport.call("name", ...args)`.
+## Guides
 
-## WebSocket peers
+- [Installation and platform setup](docs/installation.md)
+- [API reference](docs/api.md)
+- [Architecture and data flow](docs/architecture.md)
+- [Examples guide](examples/README.md)
+- [Known limitations](docs/limitations.md)
+- [Contributing](CONTRIBUTING.md)
+- [Release and PyPI publishing guide](RELEASING.md)
+- [Security policy](SECURITY.md)
 
-The optional WebSocket server binds to loopback. Set `websocket=True` on `App`, assign a handler with `gui.on_message(handler)`, and connect Python peers with `WebSocketClient`. The handler receives `(message, server, peer)`. See [examples/websocket](examples/websocket/app.py).
+## Project status
 
-## Configuration
+The package metadata currently declares Python 3.9+, `pywebview>=5.0`, and `websockets>=12.0`. CI uses Python 3.12 on Ubuntu. The repository does not yet have a tested operating-system matrix or published compatibility guarantees. See [pyproject.toml](pyproject.toml) for package configuration.
 
-| API | Default | Purpose |
-| --- | --- | --- |
-| `App(html, title=...)` | title `pyportui` | Load a local HTML file in a window |
-| `size` | `(800, 600)` | Window dimensions; assign a positive `(width, height)` pair |
-| `websocket` | `False` | Start the local Python-script WebSocket server |
-| `websocket_host` | `127.0.0.1` | Loopback bind address |
-| `websocket_port` | `0` | Port; zero asks the OS for an available port |
-| `run(debug=False, gui=None)` | — | Start the native window |
+## License
 
-## Examples and data
-
-The [examples folder](examples/README.md) includes a basic bridge demo, calculator, local music player, notes app, and to-do app. The notes and to-do apps store JSON files beside their launchers. The player reads local files from `examples/music_player/media/`.
-
-## Development
-
-```powershell
-python -m pip install -e ".[dev]"
-python -m pytest
-python -m build
-```
-
-The tests cover window argument validation, bridge calls, registration errors, and WebSocket safety checks. Building requires `build`, which is not included in the development extra; install it with `python -m pip install build`.
-
-## Repository layout
-
-```text
-pyportui/       Public App API, bridge, WebSocket client/server, JS helper
-examples/       Runnable HTML and Python desktop apps
-tests/          pytest suite
-.github/        Issue forms and GitHub Actions workflows
-```
-
-## Releases
-
-See [RELEASING.md](RELEASING.md) for versioning, GitHub Releases, and PyPI publishing through GitHub Actions.
+MIT. See [LICENSE](LICENSE).
