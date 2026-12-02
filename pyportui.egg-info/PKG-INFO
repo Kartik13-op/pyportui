@@ -1,0 +1,158 @@
+Metadata-Version: 2.4
+Name: pyportui
+Version: 0.1.0
+Summary: Build customizable desktop interfaces with Python, HTML, and CSS.
+Author: pyportui contributors
+License: MIT
+Classifier: Development Status :: 3 - Alpha
+Classifier: Environment :: Win32 (MS Windows)
+Classifier: Environment :: MacOS X
+Classifier: Environment :: X11 Applications
+Classifier: Intended Audience :: Developers
+Classifier: License :: OSI Approved :: MIT License
+Classifier: Programming Language :: Python :: 3
+Classifier: Topic :: Software Development :: User Interfaces
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+Requires-Dist: pywebview>=5.0
+Requires-Dist: websockets>=12.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+
+# pyportui
+
+Build desktop apps with Python logic and interfaces made from HTML and CSS. pyportui uses [pywebview](https://pywebview.flowrl.com/) to display your UI in a native window and gives HTML a small helper for calling Python functions.
+
+## Install
+
+Use Python 3.9 or newer:
+
+```bash
+python -m pip install pyportui
+```
+
+The WebSocket server and script client use the `websockets` dependency installed with the package. WebSockets are optional at runtime; the normal HTML-to-Python bridge uses pywebview's built-in API.
+
+## Quick start
+
+Project files:
+
+```text
+my-app/
+  main.py
+  index.html
+```
+
+`main.py`:
+
+```python
+from pathlib import Path
+from pyportui import App
+
+gui = App(Path(__file__).with_name("index.html"), title="Counter")
+gui.size = (720, 640)
+
+def add(x, y):
+    return x + y
+
+gui.register("add", add)
+gui.run()
+```
+
+`index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Counter</title>
+    <script src="./pyportui.js"></script>
+    <style>
+      body { font: 16px system-ui; max-width: 32rem; margin: 4rem auto; }
+      button { padding: .7rem 1rem; border: 0; border-radius: .5rem; background: #6750a4; color: white; }
+    </style>
+  </head>
+  <body>
+    <h1>Python-powered UI</h1>
+    <button id="add">Add 2 + 3</button>
+    <p id="result">Click the button.</p>
+    <script>
+      document.querySelector("#add").addEventListener("click", async () => {
+        const result = await pyport.call("add", 2, 3);
+        document.querySelector("#result").textContent = `Python returned ${result}`;
+      });
+    </script>
+  </body>
+</html>
+```
+
+Copy `pyportui/assets/pyportui.js` into your app directory as `pyportui.js` (or adjust the relative `src` to wherever you store it). Keeping it local makes the UI work offline.
+
+## Python bridge
+
+Register each function you want the UI to call:
+
+```python
+gui.register("save_settings", save_settings)
+```
+
+Then call it from JavaScript with `await pyport.call("save_settings", settings)`. Arguments and return values must be JSON-serializable. Python exceptions reject the returned Promise with an error message. Only explicitly registered names are callable. Synchronous and async Python functions are supported.
+
+For simple buttons, use declarative HTML instead of writing JavaScript:
+
+```html
+<button py-click="save_settings">Save</button>
+<input id="name" value="Ada">
+<button py-click="greet" py-data='["Ada"]'>Greet</button>
+```
+
+`py-click`, `py-change`, `py-input`, and `py-submit` name registered Python functions. A submit binding passes a dictionary of named form fields; an input binding passes its value. `py-data` optionally supplies JSON arguments. Add `py-output="#result"` to display the returned value in an element, and add `<p py-error role="alert"></p>` to show errors in the page. Use `pyport.call()` when you need custom dynamic behavior.
+
+## Python script WebSocket
+
+Enable the optional loopback server and register a message handler:
+
+```python
+from pathlib import Path
+from pyportui import App
+
+gui = App(Path("index.html"), websocket=True, websocket_port=8765)
+
+def receive(message, server, peer):
+    if message.get("action") == "status":
+        server.send({"status": "ready"}, peer)
+
+gui.on_message(receive)
+gui.run()
+```
+
+In another Python process:
+
+```python
+from pyportui import WebSocketClient
+
+with WebSocketClient("ws://127.0.0.1:8765") as peer:
+    peer.send({"action": "status"})
+    print(peer.receive())
+```
+
+When `websocket_port=0`, the operating system chooses an available port; read `gui.websocket_url` after `run` has started the server (for example, from another thread or callback). The server binds only to loopback. Messages are JSON values. Malformed JSON receives an error response. The handler receives `(message, server, peer)`; use `server.send(response, peer)` to reply or `server.send(message)` to broadcast. Sending without any connected peers raises `RuntimeError`.
+
+## Data and packaging
+
+Use Python's standard `json` module to store persistent app data in files you manage. For example, resolve a data path beside your app or under the operating system's user data directory, then load and write JSON from your registered functions. pyportui does not store browser cache data or add a persistence layer.
+
+For executable distribution, package your Python entry point and HTML/CSS/JS assets with a tool such as [PyInstaller](https://pyinstaller.org/). Include your HTML and local helper assets as data files, and test the result on each target operating system because pywebview uses platform-specific web engines.
+
+## Examples
+
+The [`Examples`](Examples/README.md) folder contains standalone HTML apps paired with Python launchers: a calculator, local music player, JSON-backed notes app, and JSON-backed to-do list. From the repository root, install with `python -m pip install -e .`, then run one with `python Examples/calculator/app.py` (or choose another example folder). The music player reads audio files from `Examples/music_player/media/`.
+
+## Development
+
+```bash
+python -m pip install -e ".[dev]"
+python -m pytest
+```
