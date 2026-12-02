@@ -28,8 +28,7 @@ def test_bridge_reports_missing_function_bad_args_and_non_json_result():
     assert bridge.invoke("bad", None)["ok"] is False
     response = bridge.invoke("bad", [])
     assert response["ok"] is False
-    with pytest.raises(TypeError):
-        json.dumps(response["result"])
+    assert "not JSON serializable" in response["error"]
 
 
 def test_registration_requires_valid_name_and_callable(tmp_path):
